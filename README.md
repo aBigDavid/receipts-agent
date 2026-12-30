@@ -1,6 +1,6 @@
 # Receipts 管家小票 🧶
 
-**An approval-gated personal agent for Fly.io Hack-mas 2026** — built to run on a Sprite with the GitHub connector.
+**An approval-gated personal agent for Fly.io Hack-mas 2026** — built to run on a Sprite with the GitHub + Box connectors.
 
 Your agent watches your GitHub world (failing CI, stale PRs, untriaged issues), proposes the next move in priority order, and **does nothing without your tap**. Every approve/reject becomes a **tamper-evident receipt** — who approved it, when, what it cost ($0), how many minutes it saved — hash-chained so the ledger can't be quietly rewritten. It survives Sprite sleep on persistent disk, and yes, it wears an ugly holiday sweater (toggleable, for the Ugliest Sweater prize and for taste).
 
@@ -13,7 +13,7 @@ Personal agents are getting write access to our repos, mail and money. The missi
 Node ≥ 20, **zero dependencies** (stdlib only — tiny enough for the $1 no-card credit, sleeps happily between requests).
 
 ```sh
-npm test          # 10 tests: proposals, hash chain, idempotency, persistence, briefing
+npm test          # 13 tests: proposals, hash chain, idempotency, persistence, briefing
 npm start         # http://localhost:8080
 ```
 
@@ -31,6 +31,7 @@ npm start         # http://localhost:8080
 | `GET /` | Sweater UI: briefing stats, approval queue, receipt ledger |
 | `GET /api/state` | Signals, actions, receipts, chain validity, briefing |
 | `GET /api/briefing` | Daily briefing (pending, minutes saved, cost) |
+| `POST /api/archive-box` | Archive the ledger JSON to Box via the Box connector (also auto after every decision) |
 | `POST /api/scan` | Re-scan connector/demo signals (never resurrects decided actions) |
 | `POST /api/actions/:id/approve` · `/reject` | Decide → hash-chained receipt (idempotent) |
 | `GET /api/receipts` | Ledger + `chainValid` |
@@ -48,4 +49,5 @@ State persists to `data/ledger.json` (override with `DATA_DIR`; point it at the 
 
 Dec 26 2026, for the Dec 26 – Jan 1 race. Grand + Ugliest Sweater, one entry, no card, no spend.
 
+- Box archival: set `RECEIPTS_BOX_GATEWAY_URL` to the Sprites Box connector gateway; every approve/reject then uploads/versions `receipts-ledger.json` in the Box root (best-effort — a Box failure is recorded in state, never blocks the receipt). UI badge shows **receipts archived to Box** when configured.
 - Writes: set `RECEIPTS_EXECUTE=1` to let an approved action with repo+number post a GitHub comment (or `triaged` label for triage actions) via the gateway; otherwise execution is labeled `simulated` in the receipt. Gateway failure/empty falls back to clearly-labeled demo data.

@@ -27,7 +27,7 @@ button{font:inherit;font-weight:bold;border-radius:999px;border:2px solid #fff8e
 const $=id=>document.getElementById(id); const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 async function api(p,m='GET'){const r=await fetch(p,{method:m});if(!r.ok)throw new Error((await r.json()).error);return r.json()}
 async function render(){const s=await api('/api/state');const b=s.briefing;
- $('badge').textContent=s.demo?'DEMO DATA — connect the GitHub connector for live signals':'LIVE via GitHub connector gateway';
+ $('badge').textContent=(s.demo?'DEMO DATA — connect the GitHub connector for live signals':'LIVE via GitHub connector gateway')+(s.boxArchive&&s.boxArchive.configured?' · receipts archived to Box'+(s.boxArchive.lastArchivedAt?' ✓':''):'');
  $('badge').className='badge'+(s.demo?' demo':'');
  $('stats').innerHTML=[['Signals watched',b.signals],['Waiting on you',b.pending],['Minutes saved',b.minutesSaved],['Cost','$'+b.costUsd.toFixed(2)]]
   .map(x=>`<div class="stat"><b>${esc(x[1])}</b>${esc(x[0])}<div class="meta">${esc(b.headline)}</div></div>`).join('');

@@ -2,10 +2,24 @@
 const http=require('node:http'); const fs=require('node:fs'); const path=require('node:path');
 const {DEMO_SIGNALS,briefing,Ledger}=require('./lib/agent');
 const {fetchGithubSignals,executeAction}=require('./lib/github');
+const {archiveToBox}=require('./lib/box');
 const PORT=Number(process.env.PORT||8080);
 const DATA_DIR=process.env.DATA_DIR||path.join(__dirname,'data');
 const ledger=new Ledger(path.join(DATA_DIR,'ledger.json'));
 const GATEWAY=process.env.RECEIPTS_GITHUB_GATEWAY_URL||process.env.SPRITES_GITHUB_GATEWAY_URL||'';
+const BOX_GATEWAY=process.env.RECEIPTS_BOX_GATEWAY_URL||'';
+const boxArchive={configured:!!BOX_GATEWAY,lastArchivedAt:null,fileId:null,error:null};
+async function archiveLedger(){
+  if(!BOX_GATEWAY) return boxArchive;
+  try{
+    const out=await archiveToBox(BOX_GATEWAY,{archivedAt:new Date().toISOString(),source:ledger.state.source,
+      scannedAt:ledger.state.scannedAt,chainValid:ledger.verify(),receipts:ledger.state.receipts,
+      actions:ledger.state.actions});
+    if(out.archived){ boxArchive.lastArchivedAt=new Date().toISOString(); boxArchive.fileId=out.fileId; boxArchive.error=null; }
+    else boxArchive.error=out.error;
+  }catch(e){ boxArchive.error=e.message; }
+  return boxArchive;
+}
 
 async function scan(){
   if(GATEWAY){
@@ -20,16 +34,17 @@ async function scan(){
 function json(res,code,obj){ const b=JSON.stringify(obj); res.writeHead(code,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'}); res.end(b); }
 function state(){ return {source:ledger.state.source,demo:ledger.state.source==='demo',scannedAt:ledger.state.scannedAt,
   signals:ledger.state.signals,actions:ledger.state.actions,receipts:[...ledger.state.receipts].reverse(),
-  chainValid:ledger.verify(),briefing:briefing(ledger.state.signals,ledger.state.actions,ledger.state.receipts,ledger.state.source)}; }
+  chainValid:ledger.verify(),boxArchive,briefing:briefing(ledger.state.signals,ledger.state.actions,ledger.state.receipts,ledger.state.source)}; }
 
 const server=http.createServer(async(req,res)=>{
   try{
     const u=new URL(req.url,'http://x');
-    if(u.pathname==='/healthz') return json(res,200,{ok:true,source:ledger.state.source});
+    if(u.pathname==='/healthz') return json(res,200,{ok:true,source:ledger.state.source,boxConfigured:boxArchive.configured,boxArchivedAt:boxArchive.lastArchivedAt});
     if(u.pathname==='/api/state') return json(res,200,state());
     if(u.pathname==='/api/briefing') return json(res,200,state().briefing);
     if(u.pathname==='/api/receipts') return json(res,200,{chainValid:ledger.verify(),receipts:state().receipts});
     if(req.method==='POST'&&u.pathname==='/api/scan'){ await scan(); return json(res,200,state()); }
+    if(req.method==='POST'&&u.pathname==='/api/archive-box'){ await archiveLedger(); return json(res,200,{boxArchive,state:state()}); }
     const m=u.pathname.match(/^\/api\/actions\/([\w-]+)\/(approve|reject)$/);
     if(req.method==='POST'&&m){
       let execution;
@@ -41,6 +56,7 @@ const server=http.createServer(async(req,res)=>{
         } else execution='simulated — no gateway configured';
       }
       const out=ledger.decide(m[1],m[2]==='approve'?'approved':'rejected','you',null,execution);
+      await archiveLedger(); // Box archival is best-effort; failure never blocks the receipt
       return json(res,200,{...out,state:state()});
     }
     if(u.pathname==='/'||u.pathname==='/index.html'){
