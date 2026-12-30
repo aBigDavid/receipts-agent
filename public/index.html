@@ -1,0 +1,48 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Receipts 管家小票 — approval-gated personal agent</title>
+<style>
+:root{--ink:#fff8ec;--mut:#ffd9a8;--card:#173d2b;--line:#f4c95d;--red:#c0392b;--green:#1e7a4f}
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;color:var(--ink);background:#7a1f1f}
+body.sweater{background:repeating-linear-gradient(45deg,#7a1f1f 0 28px,#8f2828 28px 56px),#7a1f1f}
+.knit{height:54px;background:repeating-linear-gradient(90deg,#14532d 0 36px,#f4c95d 36px 44px,#fff8ec 44px 52px,#c0392b 52px 88px);display:flex;align-items:center;justify-content:center;letter-spacing:.35em;font-size:22px}
+main{max-width:980px;margin:auto;padding:28px 18px 60px}h1{font-size:clamp(38px,7vw,72px);margin:8px 0}.sub{font-size:20px;color:var(--mut);max-width:720px;line-height:1.5}
+.badge{display:inline-block;border:2px dashed var(--line);padding:6px 12px;border-radius:999px;font-weight:bold}.badge.demo{background:#f4c95d;color:#4a2400}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:14px;margin:22px 0}.stat,.card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:18px;box-shadow:0 8px 0 rgba(0,0,0,.25)}
+.stat b{font-size:38px;display:block}.card{margin:14px 0}.card h3{margin:4px 0 8px;font-size:24px}.meta{color:var(--mut)}
+button{font:inherit;font-weight:bold;border-radius:999px;border:2px solid #fff8ec;padding:11px 20px;cursor:pointer;margin:8px 8px 0 0}
+.approve{background:var(--green);color:white}.reject{background:transparent;color:var(--ink)}.plain{background:#f4c95d;color:#4a2400}
+.receipt{background:#fff8ec;color:#332211;border-radius:4px;padding:16px;font-family:ui-monospace,monospace;border-top:8px dashed #c0392b;margin:12px 0;word-break:break-all}
+:focus-visible{outline:4px solid #fff;outline-offset:3px}@media(prefers-reduced-motion:no-preference){.card{transition:transform .15s}.card:hover{transform:rotate(-.4deg)}}
+</style></head><body class="sweater">
+<div class="knit" aria-hidden="true">✦ ❄ ✦ ❄ ✦ ❄ ✦</div><main>
+<span id="badge" class="badge">loading…</span>
+<h1>Receipts 管家小票</h1>
+<p class="sub">Your personal agent watches GitHub, proposes the next move, and <strong>does nothing without your tap</strong>. Every decision becomes a tamper-evident receipt: who approved it, when, what it cost, how much time it saved.</p>
+<button class="plain" id="scan">↻ Scan again</button>
+<button class="plain" id="toggle">Toggle ugly sweater</button>
+<section class="grid" id="stats" aria-live="polite"></section>
+<h2>Waiting for your approval</h2><section id="actions"></section>
+<h2>Receipt ledger <span id="chain" class="meta"></span></h2><section id="receipts"></section>
+</main><script>
+const $=id=>document.getElementById(id); const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(p,m='GET'){const r=await fetch(p,{method:m});if(!r.ok)throw new Error((await r.json()).error);return r.json()}
+async function render(){const s=await api('/api/state');const b=s.briefing;
+ $('badge').textContent=s.demo?'DEMO DATA — connect the GitHub connector for live signals':'LIVE via GitHub connector gateway';
+ $('badge').className='badge'+(s.demo?' demo':'');
+ $('stats').innerHTML=[['Signals watched',b.signals],['Waiting on you',b.pending],['Minutes saved',b.minutesSaved],['Cost','$'+b.costUsd.toFixed(2)]]
+  .map(x=>`<div class="stat"><b>${esc(x[1])}</b>${esc(x[0])}<div class="meta">${esc(b.headline)}</div></div>`).join('');
+ const pending=s.actions.filter(a=>a.status==='pending');
+ $('actions').innerHTML=pending.length?pending.map(a=>`<article class="card"><div class="meta">${esc(a.repo)} · priority ${a.priority} · saves ~${a.minutesSaved} min · risk ${esc(a.risk)}</div>
+  <h3>${esc(a.title)}</h3><div>${esc(a.signalTitle)}</div>
+  <button class="approve" data-id="${a.id}" data-do="approve">✓ Approve &amp; receipt it</button>
+  <button class="reject" data-id="${a.id}" data-do="reject">✕ Reject</button></article>`).join('')
+  :'<div class="card">All clear — every proposal has a receipt.</div>';
+ $('chain').textContent=s.chainValid?'· hash chain ✓ verified':'· ⚠ chain broken';
+ $('receipts').innerHTML=s.receipts.length?s.receipts.map(r=>`<div class="receipt"><b>${esc(r.id)}</b> ${r.outcome==='approved'?'✓ APPROVED':'✕ REJECTED'}<br>${esc(r.title)}<br>${esc(r.repo)} — ${esc(r.signalTitle)}<br>by ${esc(r.approver)} · ${esc(r.at)} · $${Number(r.costUsd).toFixed(2)} · saved ${r.minutesSaved} min<br>hash ${esc(r.hash.slice(0,16))}… ← ${esc(String(r.prevHash).slice(0,16))}…</div>`).join('')
+  :'<p class="meta">No receipts yet. Approve or reject a proposal above.</p>';
+ document.querySelectorAll('[data-do]').forEach(btn=>btn.onclick=async()=>{btn.disabled=true;await api(`/api/actions/${btn.dataset.id}/${btn.dataset.do}`,'POST');render()});
+}
+$('scan').onclick=async()=>{await api('/api/scan','POST');render()};
+$('toggle').onclick=()=>document.body.classList.toggle('sweater');
+render().catch(e=>{$('actions').innerHTML='<div class="card">Could not load: '+esc(e.message)+'</div>'});
+</script></body></html>
